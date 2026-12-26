@@ -1,0 +1,44 @@
+{
+  "name": "@themoonlightlabs/macro-pulse-omar",
+  "version": "0.1.0",
+  "description": "Zero-dep live Macro, Crypto, FX, US Treasury & Energy quantitative signal engine, analytical briefing generator, CLI & Cloudflare Worker API.",
+  "type": "module",
+  "main": "./src/analytics.mjs",
+  "bin": {
+    "macro-pulse": "./bin/macro-pulse.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "LICENSE",
+    "README.md",
+    "SKILL.md",
+    "openapi.json"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "brief": "node bin/macro-pulse.mjs brief",
+    "snapshot": "node bin/macro-pulse.mjs snapshot"
+  },
+  "keywords": [
+    "macroeconomics",
+    "markets",
+    "crypto",
+    "treasury",
+    "fx",
+    "energy",
+    "quantitative",
+    "open-data",
+    "cloudflare-workers"
+  ],
+  "author": "@omar (TheMoonlightLabs)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheMoonlightLabs/macro-pulse-omar.git"
+  },
+  "homepage": "https://themoonlightlabs.github.io/macro-pulse-omar/",
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
