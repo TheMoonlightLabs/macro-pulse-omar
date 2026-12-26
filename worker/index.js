@@ -8,24 +8,29 @@ import {
   renderMarkdownBrief,
 } from '../src/analytics.mjs';
 import { ENDPOINTS, fetchJsonSafe, fetchCryptoWithFallback, fetchAllSources } from '../src/sources.mjs';
+import { buildMacroPulseWellKnownX402, authorizeMacroPulseBatch } from '../src/paygate.mjs';
 
 const REPO_URL = 'https://github.com/TheMoonlightLabs/macro-pulse-omar';
 const VERSION = '0.1.0';
+const MAX_BATCH_BODY_BYTES = 128 * 1024;
+const MAX_BATCH_SCENARIOS = 20;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, PAYMENT-SIGNATURE',
+  'Access-Control-Expose-Headers': 'PAYMENT-REQUIRED, PAYMENT-RESPONSE',
   'X-Content-Type-Options': 'nosniff',
 };
 
-function jsonResponse(data, status = 200, cacheSeconds = 60) {
+function jsonResponse(data, status = 200, cacheSeconds = 60, extraHeaders = {}) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
     headers: {
       ...CORS_HEADERS,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': `public, max-age=${cacheSeconds}`,
+      ...extraHeaders,
     },
   });
 }
@@ -162,17 +167,64 @@ load();
 </body>
 </html>`;
 
-export default {
-  async fetch(request) {
+export async function handleRequest(request, env = {}, fetchImpl = globalThis.fetch) {
+    const url = new URL(request.url);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
-    if (request.method !== 'GET') {
-      return jsonResponse({ ok: false, error: 'Method Not Allowed. Use GET or OPTIONS.' }, 405, 0);
+    const path = url.pathname;
+
+    if (request.method === 'POST' && path === '/api/batch') {
+      const cl = Number(request.headers.get('content-length') || 0);
+      if (Number.isFinite(cl) && cl > MAX_BATCH_BODY_BYTES) {
+        return jsonResponse({ ok: false, error: `Payload exceeds ${MAX_BATCH_BODY_BYTES} bytes` }, 413, 0);
+      }
+      const rawText = await request.text();
+      if (new TextEncoder().encode(rawText).length > MAX_BATCH_BODY_BYTES) {
+        return jsonResponse({ ok: false, error: `Payload exceeds ${MAX_BATCH_BODY_BYTES} bytes` }, 413, 0);
+      }
+
+      const auth = await authorizeMacroPulseBatch(request, env, fetchImpl);
+      if (!auth.ok) {
+        return jsonResponse(auth.body, auth.status, 0, { 'PAYMENT-REQUIRED': auth.headerValue });
+      }
+
+      let body;
+      try {
+        body = JSON.parse(rawText);
+      } catch {
+        return jsonResponse({ ok: false, error: 'Invalid JSON body' }, 400, 0);
+      }
+      if (!body || !Array.isArray(body.scenarios) || body.scenarios.length === 0) {
+        return jsonResponse({ ok: false, error: 'Request must include a non-empty scenarios array' }, 400, 0);
+      }
+      if (body.scenarios.length > MAX_BATCH_SCENARIOS) {
+        return jsonResponse({ ok: false, error: `Batch exceeds maximum of ${MAX_BATCH_SCENARIOS} scenarios` }, 400, 0);
+      }
+
+      const results = [];
+      for (let i = 0; i < body.scenarios.length; i++) {
+        const sc = body.scenarios[i];
+        const raw = sc && typeof sc === 'object' && sc.raw && typeof sc.raw === 'object' ? sc.raw : {};
+        const analysis = computeMacroRegime(raw);
+        const provenance_sha256 = await computeProvenanceHash({ id: sc?.id ?? `scenario-${i + 1}`, analysis });
+        results.push({ id: sc?.id ?? `scenario-${i + 1}`, analysis, provenance_sha256 });
+      }
+      return jsonResponse(
+        { ok: true, rail: auth.rail, count: results.length, results },
+        200,
+        0,
+        auth.paymentResponseHeader ? { 'PAYMENT-RESPONSE': auth.paymentResponseHeader } : {}
+      );
     }
 
-    const url = new URL(request.url);
-    const path = url.pathname;
+    if (request.method !== 'GET') {
+      return jsonResponse({ ok: false, error: 'Method Not Allowed. Use GET, POST, or OPTIONS.' }, 405, 0);
+    }
+
+    if (path === '/.well-known/x402') {
+      return jsonResponse(buildMacroPulseWellKnownX402(env), 200, 60);
+    }
 
     if (path === '/' || path === '') {
       return new Response(DASHBOARD_HTML, {
@@ -241,6 +293,11 @@ export default {
       return jsonResponse({ ok: true, generated_at: new Date().toISOString(), source_status: { energy: e.ok }, data: analyzeEnergy(e.data) });
     }
 
-    return jsonResponse({ ok: false, error: 'Not Found', endpoints: ['/health', '/openapi.json', '/api/snapshot', '/api/brief', '/api/crypto', '/api/fx', '/api/treasury', '/api/energy'] }, 404, 0);
+    return jsonResponse({ ok: false, error: 'Not Found', endpoints: ['/health', '/openapi.json', '/.well-known/x402', '/api/snapshot', '/api/brief', '/api/crypto', '/api/fx', '/api/treasury', '/api/energy', '/api/batch'] }, 404, 0);
+}
+
+export default {
+  async fetch(request, env) {
+    return handleRequest(request, env);
   },
 };
