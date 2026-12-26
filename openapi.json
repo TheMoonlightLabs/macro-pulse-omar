@@ -1,0 +1,61 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Macro-Pulse API",
+    "version": "0.1.0",
+    "description": "Live Macro, Crypto, FX, US Treasury & Energy quantitative signal engine with SHA-256 provenance.",
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/TheMoonlightLabs/macro-pulse-omar/blob/master/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://an-omar-macro-pulse.moonlightlabs.workers.dev"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health & canonical repo metadata",
+        "responses": { "200": { "description": "Healthy" } }
+      }
+    },
+    "/api/snapshot": {
+      "get": {
+        "summary": "Full cross-asset macro snapshot with SHA-256 provenance",
+        "responses": { "200": { "description": "Snapshot JSON" } }
+      }
+    },
+    "/api/brief": {
+      "get": {
+        "summary": "Analytical Markdown briefing (or JSON with ?format=json)",
+        "responses": { "200": { "description": "Markdown or JSON brief" } }
+      }
+    },
+    "/api/crypto": {
+      "get": {
+        "summary": "Live crypto spot & Fear/Greed sentiment analytics",
+        "responses": { "200": { "description": "Crypto JSON" } }
+      }
+    },
+    "/api/fx": {
+      "get": {
+        "summary": "Live ECB FX rates & USD strength index",
+        "responses": { "200": { "description": "FX JSON" } }
+      }
+    },
+    "/api/treasury": {
+      "get": {
+        "summary": "Live US Treasury debt, average rates, curve spread & breakeven proxy",
+        "responses": { "200": { "description": "Treasury JSON" } }
+      }
+    },
+    "/api/energy": {
+      "get": {
+        "summary": "Live UK National Grid generation mix & low-carbon share",
+        "responses": { "200": { "description": "Energy JSON" } }
+      }
+    }
+  }
+}
