@@ -7,7 +7,7 @@ import {
   computeProvenanceHash,
   renderMarkdownBrief,
 } from '../src/analytics.mjs';
-import { ENDPOINTS, fetchJsonSafe, fetchAllSources } from '../src/sources.mjs';
+import { ENDPOINTS, fetchJsonSafe, fetchCryptoWithFallback, fetchAllSources } from '../src/sources.mjs';
 
 const REPO_URL = 'https://github.com/TheMoonlightLabs/macro-pulse-omar';
 const VERSION = '0.1.0';
@@ -222,7 +222,7 @@ export default {
     }
 
     if (path === '/api/crypto') {
-      const [c, f] = await Promise.all([fetchJsonSafe(ENDPOINTS.crypto), fetchJsonSafe(ENDPOINTS.fng)]);
+      const [c, f] = await Promise.all([fetchCryptoWithFallback(), fetchJsonSafe(ENDPOINTS.fng)]);
       return jsonResponse({ ok: true, generated_at: new Date().toISOString(), source_status: { crypto: c.ok, fng: f.ok }, data: analyzeCrypto(c.data, f.data) });
     }
 
