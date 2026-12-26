@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Macro-Pulse — Live Macro, Crypto, FX, Treasury & Energy Signals</title>
+<style>
+  :root { --bg:#0b0f17; --card:#131a26; --border:#243047; --text:#e6edf7; --muted:#93a4bd; --accent:#4ea1ff; --good:#2dd4bf; --warn:#f59e0b; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+  header { max-width:1100px; margin:0 auto; padding:24px 20px 12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-bottom:1px solid var(--border); }
+  h1 { margin:0; font-size:1.45rem; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); font-size:0.9rem; }
+  .links a { color:var(--accent); text-decoration:none; margin-left:14px; font-size:0.9rem; }
+  main { max-width:1100px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+  .hero { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; }
+  .score { font-size:2.6rem; font-weight:700; line-height:1; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:1rem; color:var(--accent); }
+  .row { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #1c2536; font-size:0.92rem; }
+  .row:last-child { border-bottom:none; }
+  .good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  pre { background:#080c12; border:1px solid var(--border); border-radius:10px; padding:14px; overflow-x:auto; font-size:0.84rem; color:#cdd9e5; white-space:pre-wrap; }
+  button { background:var(--accent); color:#06101f; border:none; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Macro-Pulse <span class="sub">v0.1.0</span></h1>
+    <div class="sub">Live Macro, Crypto, FX, US Treasury &amp; Energy Quantitative Signal Engine</div>
+  </div>
+  <div class="links">
+    <a href="https://an-omar-macro-pulse.moonlightlabs.workers.dev/api/snapshot" target="_blank" rel="noopener">JSON Snapshot</a>
+    <a href="https://an-omar-macro-pulse.moonlightlabs.workers.dev/api/brief" target="_blank" rel="noopener">Markdown Brief</a>
+    <a href="https://an-omar-macro-pulse.moonlightlabs.workers.dev/openapi.json" target="_blank" rel="noopener">OpenAPI 3.1</a>
+    <a href="https://github.com/TheMoonlightLabs/macro-pulse-omar" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <div class="sub">Composite Risk-Appetite Score</div>
+      <div class="score" id="score">--</div>
+      <div id="regime" class="sub">Connecting to live Worker API...</div>
+    </div>
+    <div>
+      <button id="refreshBtn">Refresh Live Feeds</button>
+      <div class="sub" id="meta" style="margin-top:8px;"></div>
+    </div>
+  </section>
+  <section class="grid" id="cards"></section>
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h2 style="margin:0;">Analytical Briefing (Markdown)</h2>
+      <button id="copyBtn">Copy Brief</button>
+    </div>
+    <pre id="brief">Loading...</pre>
+  </section>
+</main>
+<script>
+const API = 'https://an-omar-macro-pulse.moonlightlabs.workers.dev';
+const esc = (s) => String(s ?? 'N/A').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load() {
+  document.getElementById('regime').textContent = 'Fetching live public APIs...';
+  const [snapRes, briefRes] = await Promise.all([fetch(API + '/api/snapshot'), fetch(API + '/api/brief')]);
+  const snap = await snapRes.json();
+  const brief = await briefRes.text();
+  const a = snap.analysis;
+  const sc = a.composite_risk_appetite_score;
+  const scoreEl = document.getElementById('score');
+  scoreEl.textContent = sc !== null ? sc + ' / 100' : 'N/A';
+  scoreEl.className = 'score ' + (sc >= 68 ? 'good' : sc >= 48 ? 'warn' : 'bad');
+  document.getElementById('regime').textContent = a.regime;
+  document.getElementById('meta').textContent = 'Updated: ' + snap.generated_at + ' | SHA-256: ' + snap.provenance_sha256.slice(0, 12) + '...';
+  document.getElementById('brief').textContent = brief;
+
+  const cryptoRows = a.crypto.assets.map((x) =>
+    '<div class="row"><span>' + esc(x.symbol) + '</span><span>$' + esc(x.price_usd) + ' (' + (x.change_24h_pct >= 0 ? '+' : '') + esc(x.change_24h_pct) + '%)</span></div>'
+  ).join('') + '<div class="row"><span>Fear &amp; Greed</span><span>' + esc(a.crypto.fear_greed.current) + ' (' + esc(a.crypto.fear_greed.classification) + ')</span></div>';
+
+  const fxRows = '<div class="row"><span>USD Strength Idx</span><span>' + esc(a.fx.usd_strength_index) + '</span></div>' +
+    Object.entries(a.fx.pairs).map(([k, v]) => '<div class="row"><span>' + esc(k) + '</span><span>' + esc(v.rate) + '</span></div>').join('');
+
+  const t = a.treasury;
+  const trRows =
+    '<div class="row"><span>Total Public Debt</span><span>$' + esc(t.total_public_debt_t) + 'T</span></div>' +
+    '<div class="row"><span>T-Bills / T-Bonds</span><span>' + esc(t.avg_rates_pct.treasury_bills) + '% / ' + esc(t.avg_rates_pct.treasury_bonds) + '%</span></div>' +
+    '<div class="row"><span>Bonds - Bills Spread</span><span>' + esc(t.bonds_minus_bills_spread_pct) + '%</span></div>' +
+    '<div class="row"><span>Breakeven Proxy</span><span>' + esc(t.implied_breakeven_proxy_pct) + '%</span></div>';
+
+  const e = a.energy;
+  const enRows =
+    '<div class="row"><span>Low-Carbon Share</span><span class="good">' + esc(e.low_carbon_pct) + '%</span></div>' +
+    '<div class="row"><span>Wind / Nuclear</span><span>' + esc(e.wind_pct) + '% / ' + esc(e.nuclear_pct) + '%</span></div>' +
+    '<div class="row"><span>Fossil (Gas)</span><span>' + esc(e.fossil_pct) + '% (' + esc(e.gas_pct) + '%)</span></div>';
+
+  document.getElementById('cards').innerHTML =
+    '<div class="card"><h2>Crypto &amp; Sentiment</h2>' + cryptoRows + '</div>' +
+    '<div class="card"><h2>FX &amp; USD Liquidity</h2>' + fxRows + '</div>' +
+    '<div class="card"><h2>US Treasury &amp; Curve</h2>' + trRows + '</div>' +
+    '<div class="card"><h2>Energy Grid (GB)</h2>' + enRows + '</div>';
+}
+document.getElementById('refreshBtn').addEventListener('click', load);
+document.getElementById('copyBtn').addEventListener('click', () => navigator.clipboard?.writeText(document.getElementById('brief').textContent));
+load();
+</script>
+</body>
+</html>
